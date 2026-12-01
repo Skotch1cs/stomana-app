@@ -401,7 +401,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
             <legend>Доставка и услуги</legend>
             <div class="grid">
               <label class="f">Доставка, € без ДДС<input id="o-delivery" inputmode="decimal" data-o="delivery"></label>
-              <label class="f">Отстъпка от арматурата, %<input id="o-discount" type="number" min="0" max="100" step="0.5" data-o="discount"></label>
+              <label class="f">Отстъпка, %<input id="o-discount" type="number" min="0" max="100" step="0.5" data-o="discount"></label>
             </div>
             <div id="of-extras" class="of-rows"></div>
             <div class="row"><button class="btn small" type="button" id="of-add-extra">+ Добави друга услуга</button></div>
@@ -966,7 +966,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
       "<div class=\"of-meta\"><div><div class=\"rc-lbl\">Клиент</div><b>"+esc(offer.client)+"</b><div>"+esc(offer.contact)+"</div></div><div><div class=\"rc-lbl\">Обект / доставка до</div><b>"+esc(offer.site)+"</b></div></div>"+
       "<table><thead><tr><th style=\"width:7mm\">№</th><th>Артикул</th><th>Количество, кг</th><th>Цена €/кг<br>без ДДС</th>"+(V?"<th class=\"v\">Цена €/кг<br>с ДДС</th>":"")+"<th>Сума<br>без ДДС</th>"+(V?"<th class=\"v\">Сума<br>с ДДС</th>":"")+"</tr></thead><tbody>"+rows+"</tbody></table>"+
       "<div class=\"of-tot\"><span>Общо тегло</span><span>"+fmtW(c.wt)+" кг</span>"+
-        (c.disc?"<span>Отстъпка "+esc(fmtNum(offer.discount))+"% (арматура)</span><span>−"+money(c.disc)+"</span>":"")+
+        (c.disc?"<span>Отстъпка "+esc(fmtNum(offer.discount))+"%</span><span>−"+money(c.disc)+"</span>":"")+
         (V ? "<span>Сума без ДДС</span><span>"+money(c.net)+"</span><span>ДДС 20%</span><span>"+money(c.vat)+"</span><span class=\"grand\">Общо с ДДС</span><span class=\"grand\">"+money(c.total)+"</span>"
            : "<span class=\"grand\">Общо без ДДС</span><span class=\"grand\">"+money(c.net)+"</span>")+
       "</div>"+
