@@ -1020,7 +1020,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
   $("of-form").addEventListener("input",function(e){
     var el=e.target, row;
     if(el.dataset.o){ offer[el.dataset.o]=el.value; offerChanged(); }
-    else if(el.dataset.r && (row=el.closest("[data-i]"))){ var r=offer.rows[+row.dataset.i]; r[el.dataset.r]=el.value; if(el.dataset.r==="d"&&el.value==="") r.mode="kg"; if(el.dataset.r==="d"||el.dataset.r==="mode"){ if(el.dataset.r==="mode"&&el.value==="pcs"&&!r.len) r.len="12"; renderOfferRows(); } offerChanged(); }
+    else if(el.dataset.r && (row=el.closest("[data-i]"))){ var r=offer.rows[+row.dataset.i]; r[el.dataset.r]=el.value; if(el.dataset.r==="d"&&el.value==="") r.mode="kg"; if(el.dataset.r==="name"&&el.value===OFFER_NAMES[1]&&r.mode!=="pcs"){ r.d=""; r.mode="kg"; } if(el.dataset.r==="d"||el.dataset.r==="mode"||el.dataset.r==="name"){ if(el.dataset.r==="mode"&&el.value==="pcs"&&!r.len) r.len="12"; renderOfferRows(); } offerChanged(); }
     else if(el.dataset.xf && (row=el.closest("[data-x]"))){ offer.extras[+row.dataset.x][el.dataset.xf]=el.value; offerChanged(); }
     else if(el.dataset.bw){ store.barW[el.dataset.bw]=el.value; store.barWSample=false; $("of-barw-chip").hidden=true; persist(); cloud.putMeta(); renderOfferPreview(); }
     else if(el.id==="o-cut"){ offer.cut=el.checked; offerChanged(); }
