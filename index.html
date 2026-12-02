@@ -863,7 +863,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
   function fmtP(n){ return n.toLocaleString("bg-BG",{minimumFractionDigits:3,maximumFractionDigits:3})+" €"; }
   function fmtW(n){ return n ? (Math.round(n*10)/10).toLocaleString("bg-BG",{maximumFractionDigits:1}) : "0"; }
   function offerNo(n){ return "ОФ-"+String(n).padStart(6,"0"); }
-  function newRow(d,mode){ return {d:String(d||12),mode:mode||"m",m:"",kg:"",pcs:"",len:"12",price:""}; }
+  function newRow(d,mode){ return {d:d===""?"":String(d||12),mode:mode||"m",m:"",kg:"",pcs:"",len:"12",price:""}; }
   /* weight of one 12 m bar, kg: table mass x 12, except the two values taken from the yard's own order sheet */
   if(!store.barW){ store.barW={}; DIAMS.forEach(function(d){ store.barW[d]=Math.round(KGM[d]*12*100)/100; }); store.barW[10]=7.5; store.barW[14]=14.7; store.barWSample=true; }
   function stockLen(){ var L=num(offer.stock); return L>0?L:12; }
@@ -871,7 +871,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
   var OFFER_NAMES=["Арматура","Арматурна заготовка"];
   /* cut-to-length rows are blanks unless the user picked a name for the row */
   function rowName(r){ return r.name || (r.mode==="pcs" ? OFFER_NAMES[1] : OFFER_NAMES[0]); }
-  function isCutRow(r){ return !!offer.cut && r.mode==="pcs" && num(r.pcs)>0 && num(r.len)>0; }
+  function isCutRow(r){ return !!offer.cut && !noD(r) && r.mode==="pcs" && num(r.pcs)>0 && num(r.len)>0; }
   /* first-fit decreasing: longest details first, each into the first bar where it still fits */
   function cutPlan(){
     var L=Math.round(stockLen()*1000), byD={}, order=[];
@@ -905,8 +905,10 @@ input[type=number]{font-variant-numeric:tabular-nums}
     if(o.cut==null) o.cut=true; if(!o.stock) o.stock="12";
     if(pricesWerePerTon) o.rows.forEach(function(r){ if(String(r.price).trim()!=="") r.price=perKg(r.price); });
   })(offer);
-  function rowWt(r){ return r.mode==="pcs" ? num(r.pcs)*num(r.len)*kgm(r.d) : r.mode==="kg" ? num(r.kg) : num(r.m)*kgm(r.d); }
-  function rowLen(r){ return r.mode==="pcs" ? num(r.pcs)*num(r.len) : r.mode==="m" ? num(r.m) : 0; }
+  /* "без Ø": the row is just a weight in kg (e.g. Арматурна заготовка 350 кг) */
+  function noD(r){ return String(r.d)===""; }
+  function rowWt(r){ return noD(r) ? num(r.kg) : r.mode==="pcs" ? num(r.pcs)*num(r.len)*kgm(r.d) : r.mode==="kg" ? num(r.kg) : num(r.m)*kgm(r.d); }
+  function rowLen(r){ return noD(r) ? 0 : r.mode==="pcs" ? num(r.pcs)*num(r.len) : r.mode==="m" ? num(r.m) : 0; }
   function rowPrice(r){ return String(r.price).trim()!=="" ? num(r.price) : num(store.prices[r.d]); }
   function rowSum(r){ return rowWt(r)*rowPrice(r); }
   function calc(){
@@ -919,14 +921,16 @@ input[type=number]{font-variant-numeric:tabular-nums}
   }
   function saveOffer(){ store.offer=offer; clearTimeout(saveOffer.t); saveOffer.t=setTimeout(persist,400); }
   function renderOfferRows(){
-    var dOpts=function(sel){ return DIAMS.map(function(d){ return "<option value=\""+d+"\""+(String(d)===String(sel)?" selected":"")+">Ø "+d+"</option>"; }).join(""); };
+    var dOpts=function(sel){ return "<option value=\"\""+(String(sel)===""?" selected":"")+">без Ø</option>"+DIAMS.map(function(d){ return "<option value=\""+d+"\""+(String(d)===String(sel)?" selected":"")+">Ø "+d+"</option>"; }).join(""); };
     var mOpt=function(v,t,cur){ return "<option value=\""+v+"\""+(cur===v?" selected":"")+">"+t+"</option>"; };
     $("of-rows").innerHTML = offer.rows.map(function(r,i){
       return "<div class=\"of-row\" data-i=\""+i+"\">"+
         "<label class=\"f nm\">Артикул<select data-r=\"name\">"+OFFER_NAMES.map(function(v){ return "<option"+(v===rowName(r)?" selected":"")+">"+v+"</option>"; }).join("")+"</select></label>"+
         "<label class=\"f\">Диаметър<select data-r=\"d\">"+dOpts(r.d)+"</select></label>"+
-        "<label class=\"f\">Въвеждам<select data-r=\"mode\">"+mOpt("m","метри",r.mode)+mOpt("kg","кг",r.mode)+mOpt("pcs","бр. детайли",r.mode)+"</select></label>"+
-        (r.mode==="pcs"
+        (noD(r) ? "" : "<label class=\"f\">Въвеждам<select data-r=\"mode\">"+mOpt("m","метри",r.mode)+mOpt("kg","кг",r.mode)+mOpt("pcs","бр. детайли",r.mode)+"</select></label>")+
+        (noD(r)
+          ? "<label class=\"f wide\">Килограми<input data-r=\"kg\" inputmode=\"decimal\" value=\""+esc(r.kg)+"\"></label>"
+          : r.mode==="pcs"
           ? "<label class=\"f\">Брой<input data-r=\"pcs\" inputmode=\"numeric\" value=\""+esc(r.pcs)+"\"></label><label class=\"f\">Дължина, м<input data-r=\"len\" inputmode=\"decimal\" value=\""+esc(r.len)+"\"></label>"
           : r.mode==="kg"
           ? "<label class=\"f wide\">Килограми<input data-r=\"kg\" inputmode=\"decimal\" value=\""+esc(r.kg)+"\"></label><span class=\"out\" data-out=\"kgm\"></span>"
@@ -951,12 +955,13 @@ input[type=number]{font-variant-numeric:tabular-nums}
     var rows="", n=0, span=V?4:3, plan=c.plan, groups={}, order=[];
     function G(name,d){ var k=name+"|"+d; if(!groups[k]){ groups[k]={d:String(d),name:name,wt:0,sum:0,det:[],price:0}; order.push(k); } return groups[k]; }
     offer.rows.forEach(function(r){ var g=G(rowName(r),r.d); g.price=g.price||rowPrice(r);
-      if(r.mode==="pcs" && num(r.pcs) && num(r.len)) g.det.push(esc(r.pcs)+" бр × "+esc(fmtNum(r.len))+" м");
+      if(noD(r)) {}
+      else if(r.mode==="pcs" && num(r.pcs) && num(r.len)) g.det.push(esc(r.pcs)+" бр × "+esc(fmtNum(r.len))+" м");
       else if(r.mode==="m" && num(r.m)) g.det.push(fmtW(num(r.m))+" м");
       if(!isCutRow(r)){ g.wt+=rowWt(r); g.sum+=rowSum(r); } });
     plan.forEach(function(pg){ var g=G(pg.name,pg.d); g.wt+=pg.wt; g.sum+=pg.sum; });
-    order.sort(function(a,b){ return OFFER_NAMES.indexOf(groups[a].name)-OFFER_NAMES.indexOf(groups[b].name) || groups[a].d-groups[b].d; }).forEach(function(d){ var g=groups[d]; if(!g.wt) return; var p=g.sum/g.wt; n++;
-      rows+="<tr><td class=\"c\">"+n+"</td><td>"+esc(g.name)+" B500B Ø"+esc(g.d)+(g.det.length?"<div class=\"det\">"+g.det.join(" · ")+"</div>":"")+"</td><td class=\"n\">"+fmtW(g.wt)+"</td><td class=\"n\">"+fmtP(p)+"</td>"+(V?"<td class=\"n v\">"+fmtP(p*1.2)+"</td>":"")+"<td class=\"n\">"+money(g.sum)+"</td>"+(V?"<td class=\"n v\">"+money(g.sum*1.2)+"</td>":"")+"</tr>"; });
+    order.sort(function(a,b){ return OFFER_NAMES.indexOf(groups[a].name)-OFFER_NAMES.indexOf(groups[b].name) || num(groups[a].d)-num(groups[b].d); }).forEach(function(d){ var g=groups[d]; if(!g.wt) return; var p=g.sum/g.wt; n++;
+      rows+="<tr><td class=\"c\">"+n+"</td><td>"+esc(g.name)+" B500B"+(g.d===""?"":" Ø"+esc(g.d))+(g.det.length?"<div class=\"det\">"+g.det.join(" · ")+"</div>":"")+"</td><td class=\"n\">"+fmtW(g.wt)+"</td><td class=\"n\">"+fmtP(p)+"</td>"+(V?"<td class=\"n v\">"+fmtP(p*1.2)+"</td>":"")+"<td class=\"n\">"+money(g.sum)+"</td>"+(V?"<td class=\"n v\">"+money(g.sum*1.2)+"</td>":"")+"</tr>"; });
     function svc(name,amount){ n++; rows+="<tr><td class=\"c\">"+n+"</td><td colspan=\""+span+"\">"+esc(name)+"</td><td class=\"n\">"+money(amount)+"</td>"+(V?"<td class=\"n v\">"+money(amount*1.2)+"</td>":"")+"</tr>"; }
     if(c.delivery) svc("Доставка"+(offer.site?" до "+offer.site:""), c.delivery);
     offer.extras.forEach(function(x){ if(String(x.name).trim()||num(x.amount)) svc(x.name, num(x.amount)); });
@@ -1015,7 +1020,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
   $("of-form").addEventListener("input",function(e){
     var el=e.target, row;
     if(el.dataset.o){ offer[el.dataset.o]=el.value; offerChanged(); }
-    else if(el.dataset.r && (row=el.closest("[data-i]"))){ var r=offer.rows[+row.dataset.i]; r[el.dataset.r]=el.value; if(el.dataset.r==="d"||el.dataset.r==="mode"){ if(el.dataset.r==="mode"&&el.value==="pcs"&&!r.len) r.len="12"; renderOfferRows(); } offerChanged(); }
+    else if(el.dataset.r && (row=el.closest("[data-i]"))){ var r=offer.rows[+row.dataset.i]; r[el.dataset.r]=el.value; if(el.dataset.r==="d"&&el.value==="") r.mode="kg"; if(el.dataset.r==="d"||el.dataset.r==="mode"){ if(el.dataset.r==="mode"&&el.value==="pcs"&&!r.len) r.len="12"; renderOfferRows(); } offerChanged(); }
     else if(el.dataset.xf && (row=el.closest("[data-x]"))){ offer.extras[+row.dataset.x][el.dataset.xf]=el.value; offerChanged(); }
     else if(el.dataset.bw){ store.barW[el.dataset.bw]=el.value; store.barWSample=false; $("of-barw-chip").hidden=true; persist(); cloud.putMeta(); renderOfferPreview(); }
     else if(el.id==="o-cut"){ offer.cut=el.checked; offerChanged(); }
@@ -1028,7 +1033,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     else { offer.extras.splice(+b.dataset.xdel,1); }
     renderOfferRows(); offerChanged();
   });
-  $("of-add").addEventListener("click",function(){ var last=offer.rows[offer.rows.length-1]||{}; var i=DIAMS.indexOf(+last.d); var nr=newRow(DIAMS[Math.min(DIAMS.length-1,i+1)]||12,last.mode); if(last.name) nr.name=last.name; offer.rows.push(nr); renderOfferRows(); offerChanged(); var ins=document.querySelectorAll("#of-rows .of-row:last-child input"); if(ins[0]) ins[0].focus(); });
+  $("of-add").addEventListener("click",function(){ var last=offer.rows[offer.rows.length-1]||{}; var i=DIAMS.indexOf(+last.d); var nr=newRow(last.d===""?"":DIAMS[Math.min(DIAMS.length-1,i+1)]||12,last.mode); if(last.name) nr.name=last.name; offer.rows.push(nr); renderOfferRows(); offerChanged(); var ins=document.querySelectorAll("#of-rows .of-row:last-child input"); if(ins[0]) ins[0].focus(); });
   $("of-add-extra").addEventListener("click",function(){ offer.extras.push({name:"",amount:""}); renderOfferRows(); offerChanged(); var ins=document.querySelectorAll("#of-extras [data-xf=name]"); ins[ins.length-1].focus(); });
   function ofFlash(t){ $("of-status").textContent=t; clearTimeout(ofFlash.t); ofFlash.t=setTimeout(function(){ $("of-status").textContent=""; },3000); }
   $("of-new").addEventListener("click",function(){ bumpOfferNo(); offer=blankOffer(); saveOffer(); persist(); renderOffer(); ofFlash("Нова оферта "+offer.no); });
