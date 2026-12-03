@@ -74,6 +74,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .toolbar .spacer{flex:1}
 .status{font-size:12px;color:var(--muted)}
 .chip{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid var(--warn);color:var(--warn)}
+.chip.edit{border-color:var(--accent);color:var(--accent)}
 .notice{font-size:12px;color:var(--warn);margin:0 0 10px}
 
 .preview-col{position:sticky;top:12px;min-width:0}
@@ -269,6 +270,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
       <button class="btn" id="btn-save" type="button">Запази</button>
       <button class="btn" id="btn-new" type="button">Нова бележка</button>
       <span id="sample-chip" class="chip" hidden>Примерни данни</span>
+      <span id="edit-chip" class="chip edit" hidden></span>
       <span class="spacer"></span>
       <label class="f" style="flex-direction:row;align-items:center;gap:6px">Екземпляри на лист
         <select id="copies" style="width:auto">
@@ -569,6 +571,8 @@ input[type=number]{font-variant-numeric:tabular-nums}
   store.docs = store.docs || [];
   store.clients = store.clients || [];
   var doc = store.draft || sampleDoc();
+  /* edits not yet saved to the archive (a reloaded draft of a saved note is compared with its archived copy) */
+  var dirty = !!doc.id && (function(){ var d=store.docs.find(function(x){ return x.id===doc.id; }); return !d || JSON.stringify(d)!==JSON.stringify(doc); })();
 
   /* ---------- weights ---------- */
   function autoW(it){ return 0; }
@@ -628,6 +632,9 @@ input[type=number]{font-variant-numeric:tabular-nums}
     sheet.innerHTML = two ? receiptHTML("Екземпляр за обекта")+receiptHTML("Екземпляр за склада") : receiptHTML("");
     $("f-total").textContent = fmtKg(netW())||"0";
     $("sample-chip").hidden = !doc.sample;
+    $("edit-chip").hidden = !doc.id; $("edit-chip").textContent = doc.id ? "Редактиране на "+doc.no : "";
+    $("btn-save").textContent = doc.id ? "Запази промените" : "Запази";
+    $("btn-save").classList.toggle("primary", !!doc.id && dirty);
     fit();
   }
   function fit(){
@@ -650,7 +657,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
   }
   var saveTimer;
   function changed(){
-    doc.sample = false;
+    doc.sample = false; dirty = true;
     renderPreview();
     store.draft = doc;
     clearTimeout(saveTimer); saveTimer = setTimeout(persist, 400);
@@ -750,7 +757,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     copy.savedAt = new Date().toISOString();
     if(copy.hasClient && String(copy.client||"").trim() && findClient(copy.client)<0) rememberClient(true);
     doc = JSON.parse(JSON.stringify(copy));
-    store.draft = doc;
+    store.draft = doc; dirty = false; renderPreview();
     var ok = persist();
     flash(ok||cloud.on ? "Запазено: "+doc.no : "Не може да се запише в този браузър (личен режим?)");
     refreshLists(); fillSettings();
@@ -763,9 +770,9 @@ input[type=number]{font-variant-numeric:tabular-nums}
     });
   }
   $("btn-save").addEventListener("click", saveDoc);
-  $("btn-new").addEventListener("click", function(){ doc = blankDoc(); store.draft=doc; persist(); fillForm(); flash("Нова бележка "+doc.no); $("f-site").focus(); });
+  $("btn-new").addEventListener("click", function(){ dirty = false; doc = blankDoc(); store.draft=doc; persist(); fillForm(); flash("Нова бележка "+doc.no); $("f-site").focus(); });
   $("btn-print").addEventListener("click", function(){
-    if(!doc.id && !doc.sample) saveDoc();
+    if(!doc.sample && (!doc.id || dirty)) saveDoc();
     try { window.print(); } catch(e){}
   });
   $("copies").addEventListener("change", function(){ store.settings.copies=$("copies").value; persist(); renderPreview(); });
@@ -782,7 +789,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
       list.map(function(d){
         doc=d; var n=netW(); doc=cur;
         return "<tr><td><b>"+esc(d.no)+"</b></td><td>"+esc(fmtDate(d.date))+" "+esc(d.time)+"</td><td>"+esc(d.client)+"</td><td>"+esc(d.site)+"</td><td>"+esc(d.plate)+"</td><td class=\"n\">"+fmtKg(n)+"</td>"+
-          "<td><div class=\"row\" data-id=\""+d.id+"\"><button class=\"btn small\" data-act=\"open\">Отвори</button><button class=\"btn small\" data-act=\"dup\">Копие</button><button class=\"btn small danger\" data-act=\"del\">Изтрий</button></div></td></tr>";
+          "<td><div class=\"row\" data-id=\""+d.id+"\"><button class=\"btn small\" data-act=\"open\">Редактирай</button><button class=\"btn small\" data-act=\"dup\">Копие</button><button class=\"btn small danger\" data-act=\"del\">Изтрий</button></div></td></tr>";
       }).join("")+"</tbody></table>";
   }
   $("arch-q").addEventListener("input", renderArchive);
@@ -791,9 +798,9 @@ input[type=number]{font-variant-numeric:tabular-nums}
     var box=b.closest("[data-id]"), id=box.dataset.id, d=store.docs.find(function(x){return x.id===id;});
     if(!d) return;
     var act=b.dataset.act;
-    if(act==="open"){ doc=JSON.parse(JSON.stringify(d)); store.draft=doc; persist(); fillForm(); show("new"); flash("Отворена "+doc.no); }
+    if(act==="open"){ dirty=false; doc=JSON.parse(JSON.stringify(d)); store.draft=doc; persist(); fillForm(); show("new"); flash("Редактиране на "+doc.no+" — след промените натиснете „Запази промените“"); }
     else if(act==="dup"){
-      var n=JSON.parse(JSON.stringify(d)); n.id=null; n.no=formatNo(store.settings.nextNo); n.date=todayISO(); n.time=nowHM(); n.tDepart=nowHM(); n.tArrive=n.tStart=n.tEnd=""; n.gross=n.tare=""; delete n.savedAt;
+      dirty=false; var n=JSON.parse(JSON.stringify(d)); n.id=null; n.no=formatNo(store.settings.nextNo); n.date=todayISO(); n.time=nowHM(); n.tDepart=nowHM(); n.tArrive=n.tStart=n.tEnd=""; n.gross=n.tare=""; delete n.savedAt;
       doc=n; store.draft=doc; persist(); fillForm(); show("new"); flash("Копие като "+doc.no+" — проверете теглото");
     }
     else if(act==="del"){ box.innerHTML="<span class=\"hint\">Изтриване?</span><button class=\"btn small danger\" data-act=\"del-yes\">Да</button><button class=\"btn small\" data-act=\"del-no\">Не</button>"; }
