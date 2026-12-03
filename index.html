@@ -780,9 +780,11 @@ input[type=number]{font-variant-numeric:tabular-nums}
   try { if(window.self!==window.top) $("frame-notice").hidden=false; } catch(e){ $("frame-notice").hidden=false; }
 
   /* ---------- archive ---------- */
+  /* newest note first by its own date and time, then by number (editing does not move a note) */
+  function byDate(a,b){ return String(b.date||"").localeCompare(String(a.date||"")) || String(b.time||"").localeCompare(String(a.time||"")) || String(b.no||"").localeCompare(String(a.no||"")); }
   function renderArchive(){
     var q = $("arch-q").value.trim().toLowerCase();
-    var list = store.docs.filter(function(d){ return !q || [d.no,d.client,d.plate,d.site,d.driver].join(" ").toLowerCase().indexOf(q)>=0; });
+    var list = store.docs.slice().sort(byDate).filter(function(d){ return !q || [d.no,d.client,d.plate,d.site,d.driver].join(" ").toLowerCase().indexOf(q)>=0; });
     if(!list.length){ $("arch-list").innerHTML = "<div class=\"empty\">"+(store.docs.length?"Няма съвпадения.":"Още няма запазени бележки. Попълнете бележка и натиснете „Запази“ или „Печат / PDF“.")+"</div>"; return; }
     var cur = doc;
     $("arch-list").innerHTML = "<table><thead><tr><th>№</th><th>Дата</th><th>Клиент</th><th>Обект</th><th>МПС</th><th style=\"text-align:right\">Нето, кг</th><th></th></tr></thead><tbody>"+
@@ -1179,7 +1181,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     function subscribe(){
       unsub.push(db.collection("docs").onSnapshot({includeMetadataChanges:true}, function(snap){
         offline = snap.metadata.fromCache && !navigator.onLine; status();
-        store.docs = snap.docs.map(function(d){ return d.data(); }).sort(function(a,b){ return String(b.savedAt||"").localeCompare(String(a.savedAt||"")); });
+        store.docs = snap.docs.map(function(d){ return d.data(); }).sort(byDate);
         persist(); refreshLists(); if(!$("view-archive").hidden) renderArchive();
       }, denied));
       unsub.push(db.collection("clients").onSnapshot(function(snap){
