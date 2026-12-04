@@ -304,7 +304,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
               <label class="f">Запомнени фирми<select id="client-pick"></select></label>
               <div class="grid">
                 <label class="f">Фирма / лице<input id="f-client" data-k="client"></label>
-                <label class="f">ЕИК / ЕГН<input id="f-clientEik" data-k="clientEik"></label>
+                <label class="f">ЕИК<input id="f-clientEik" data-k="clientEik"></label>
               </div>
               <label class="f">Адрес на фирмата<input id="f-clientAddr" data-k="clientAddr"></label>
               <div class="row"><button class="btn small" type="button" id="btn-remember">Запомни фирмата</button><span class="hint" id="remember-hint"></span></div>
@@ -600,7 +600,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
           (copyLabel?"<div class=\"rc-copy\">"+copyLabel+"</div>":"")+
         "</div>"+
       "</div>"+
-      (showClient()?"<div class=\"rc-parties one\"><div><div class=\"rc-lbl\">Получател</div><b>"+esc(doc.client)+"</b>"+(doc.clientEik?" · ЕИК / ЕГН "+esc(doc.clientEik):"")+(doc.clientAddr?" · "+esc(doc.clientAddr):"")+"</div></div>":"")+
+      (showClient()?"<div class=\"rc-parties one\"><div><div class=\"rc-lbl\">Получател</div><b>"+esc(doc.client)+"</b>"+(doc.clientEik?" · ЕИК "+esc(doc.clientEik):"")+(doc.clientAddr?" · "+esc(doc.clientAddr):"")+"</div></div>":"")+
       "<div class=\"rc-route\"><div><small>Товарене от</small><b>"+esc(doc.from)+"</b></div><div aria-hidden=\"true\">→</div><div><small>Доставка до обект</small><b>"+esc(doc.site||doc.to)+"</b></div></div>"+
       "<table><thead><tr><th style=\"width:7mm\">№</th><th>Артикул</th><th>Клас</th><th>Ø, мм</th><th>Тегло, кг</th></tr></thead>"+
         "<tbody>"+rows+"</tbody>"+
