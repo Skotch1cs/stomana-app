@@ -68,6 +68,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .btn.small{padding:5px 10px;font-size:13px;font-weight:500}
 .btn.danger{color:var(--warn);border-color:var(--warn)}
+.btn.icon{display:inline-flex;align-items:center;justify-content:center;padding:8px 10px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
@@ -269,6 +270,8 @@ input[type=number]{font-variant-numeric:tabular-nums}
       <button class="btn primary" id="btn-print" type="button">Печат / PDF</button>
       <button class="btn" id="btn-save" type="button">Запази</button>
       <button class="btn" id="btn-new" type="button">Нова бележка</button>
+      <button class="btn icon" id="btn-clear" type="button" title="Изчисти полетата" aria-label="Изчисти полетата"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg></button>
+      <button class="btn small" id="btn-undo" type="button" hidden>Върни изчистеното</button>
       <span id="sample-chip" class="chip" hidden>Примерни данни</span>
       <span id="edit-chip" class="chip edit" hidden></span>
       <span class="spacer"></span>
@@ -366,6 +369,8 @@ input[type=number]{font-variant-numeric:tabular-nums}
       <button class="btn" id="of-dl" type="button">Свали PDF</button>
       <button class="btn" id="of-print" type="button">Печат</button>
       <button class="btn" id="of-new" type="button">Нова оферта</button>
+      <button class="btn icon" id="of-clear" type="button" title="Изчисти полетата" aria-label="Изчисти полетата"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg></button>
+      <button class="btn small" id="of-undo" type="button" hidden>Върни изчистеното</button>
       <span class="spacer"></span>
       <span class="status" id="of-status"></span>
     </div>
@@ -649,6 +654,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
   /* ---------- form binding ---------- */
   var formInputs = document.querySelectorAll("#doc-form [data-k]");
   function fillForm(){
+    forgetDocUndo();
     formInputs.forEach(function(el){ el.value = doc[el.dataset.k]==null ? "" : doc[el.dataset.k]; });
     if(doc.hasClient==null) doc.hasClient = !!String(doc.client||"").trim();
     $("f-hasClient").checked = !!doc.hasClient; $("client-box").hidden = !doc.hasClient;
@@ -657,7 +663,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
   }
   var saveTimer;
   function changed(){
-    doc.sample = false; dirty = true;
+    doc.sample = false; dirty = true; forgetDocUndo();
     renderPreview();
     store.draft = doc;
     clearTimeout(saveTimer); saveTimer = setTimeout(persist, 400);
@@ -744,6 +750,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     box.innerHTML = store.clients.map(function(c,i){ return "<div class=\"row\"><span><b>"+esc(c.name)+"</b>"+(c.eik?" · ЕИК "+esc(c.eik):"")+(c.addr?"<br><span class=\"hint\">"+esc(c.addr)+"</span>":"")+"</span><button class=\"btn small danger\" type=\"button\" data-cdel=\""+i+"\">Изтрий</button></div>"; }).join("");
   }
   function saveDoc(){
+    forgetDocUndo();
     var s=store.settings;
     var copy = JSON.parse(JSON.stringify(doc)); delete copy.sample;
     if(!copy.id){
@@ -771,6 +778,22 @@ input[type=number]{font-variant-numeric:tabular-nums}
   }
   $("btn-save").addEventListener("click", saveDoc);
   $("btn-new").addEventListener("click", function(){ dirty = false; doc = blankDoc(); store.draft=doc; persist(); fillForm(); flash("Нова бележка "+doc.no); $("f-site").focus(); });
+  /* clearing empties the form without touching the archive or using up a number; "undo" is offered until the next edit */
+  function clearable(clearBtn, undoBtn, clear){
+    var restore=null;
+    function forget(){ restore=null; undoBtn.hidden=true; }
+    clearBtn.addEventListener("click", function(){ var first=restore, back=clear(); restore=first||back; undoBtn.hidden=false; });
+    undoBtn.addEventListener("click", function(){ var back=restore; forget(); if(back) back(); });
+    return forget;
+  }
+  var forgetDocUndo = clearable($("btn-clear"), $("btn-undo"), function(){
+    var old=doc, wasDirty=dirty;
+    function use(d, isDirty, msg){ clearTimeout(saveTimer); doc=d; dirty=isDirty; store.draft=doc; persist(); fillForm(); flash(msg); }
+    use(blankDoc(), false, "Полетата са изчистени");
+    var freeNo=doc.no;
+    /* the partner may have taken the number in the meantime */
+    return function(){ if(!old.id && old.no===freeNo) old.no=formatNo(store.settings.nextNo); use(old, wasDirty, "Данните са върнати"); };
+  });
   $("btn-print").addEventListener("click", function(){
     if(!doc.sample && (!doc.id || dirty)) saveDoc();
     try { window.print(); } catch(e){}
@@ -1024,7 +1047,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     document.querySelectorAll("#of-form [data-o]").forEach(function(el){ el.value = offer[el.dataset.o]==null?"":offer[el.dataset.o]; });
     renderOfferRows(); renderPrices(); renderOfferPreview();
   }
-  function offerChanged(){ offer.sample=false; saveOffer(); renderOfferPreview(); }
+  function offerChanged(){ forgetOfferUndo(); offer.sample=false; saveOffer(); renderOfferPreview(); }
   $("of-form").addEventListener("submit",function(e){ e.preventDefault(); });
   $("of-form").addEventListener("input",function(e){
     var el=e.target, row;
@@ -1046,8 +1069,16 @@ input[type=number]{font-variant-numeric:tabular-nums}
   $("of-add-extra").addEventListener("click",function(){ offer.extras.push({name:"",amount:""}); renderOfferRows(); offerChanged(); var ins=document.querySelectorAll("#of-extras [data-xf=name]"); ins[ins.length-1].focus(); });
   function ofFlash(t){ $("of-status").textContent=t; clearTimeout(ofFlash.t); ofFlash.t=setTimeout(function(){ $("of-status").textContent=""; },3000); }
   $("of-new").addEventListener("click",function(){ bumpOfferNo(); offer=blankOffer(); saveOffer(); persist(); renderOffer(); ofFlash("Нова оферта "+offer.no); });
+  var forgetOfferUndo = clearable($("of-clear"), $("of-undo"), function(){
+    var old=offer, o=blankOffer();
+    function use(v, msg){ offer=v; saveOffer(); persist(); renderOffer(); ofFlash(msg); }
+    o.vat=old.vat; o.cut=old.cut;
+    use(o, "Полетата са изчистени");
+    var freeNo=o.no;
+    return function(){ if(old.no===freeNo) old.no=offerNo(store.settings.offerNo); use(old, "Данните са върнати"); };
+  });
   $("of-print").addEventListener("click",function(){ bumpOfferNo(); try{ window.print(); }catch(e){} });
-  function bumpOfferNo(){ if(!offer.sample && offer.no===offerNo(store.settings.offerNo)){ var used=+store.settings.offerNo||1; store.settings.offerNo=used+1; persist(); cloud.takeNo("offerNo", used); } }
+  function bumpOfferNo(){ forgetOfferUndo(); if(!offer.sample && offer.no===offerNo(store.settings.offerNo)){ var used=+store.settings.offerNo||1; store.settings.offerNo=used+1; persist(); cloud.takeNo("offerNo", used); } }
   function pdfClick(btn,share){
     btn.disabled=true; ofFlash("Създавам PDF…");
     loadH2P().then(function(){ makePdf(btn,share); }, function(){ btn.disabled=false; ofFlash("Няма връзка за създаване на PDF. Ползвайте „Печат“ → „Запази като PDF“."); });
