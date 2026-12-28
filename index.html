@@ -455,6 +455,14 @@ input[type=number]{font-variant-numeric:tabular-nums}
   <section id="view-settings" hidden>
     <div class="panel settings">
       <form class="form" id="set-form" autocomplete="off">
+        <div id="update-box" hidden>
+          <fieldset>
+            <legend>Версия на приложението</legend>
+            <div class="row"><b id="app-version"></b><button class="btn small" type="button" id="btn-update">Провери за обновление</button></div>
+            <p class="hint" id="update-status" role="status"></p>
+          </fieldset>
+          <div class="sep"></div>
+        </div>
         <fieldset>
           <legend>Данни на фирмата (излизат в горния ляв ъгъл на бележката)</legend>
           <div class="grid">
@@ -1328,6 +1336,51 @@ input[type=number]{font-variant-numeric:tabular-nums}
     if(v==="offer") renderOffer();
   }
   document.querySelectorAll(".tab").forEach(function(t){ t.addEventListener("click", function(){ show(t.dataset.view); }); });
+
+  /* ---------- app update ----------
+     build.sh stamps APP_VERSION with the build time, so a later build always compares greater.
+     The phone keeps the page in its HTTP cache: the button refetches it past the cache, then reloads. */
+  var APP_VERSION = "2026.12.28.0928";
+  (function(){
+    if(APP_VERSION==="dev") return;
+    var FLAG="armatura.updating", busy=false, page=location.href.split("#")[0];
+    function say(t){ $("update-status").textContent=t; }
+    function getVersion(url, cache){
+      var ctl=new AbortController(), t=setTimeout(function(){ ctl.abort(); }, 20000);
+      return fetch(url, {cache:cache, signal:ctl.signal}).then(function(r){
+        if(!r.ok) throw new Error("HTTP "+r.status);
+        return r.text();
+      }).then(function(html){
+        var m=html.match(/var APP_VERSION = "([\d.]+)"/);
+        if(!m) throw new Error("no version in page");
+        return m[1];
+      }).finally(function(){ clearTimeout(t); });
+    }
+    $("update-box").hidden=false;
+    $("app-version").textContent=APP_VERSION;
+    $("btn-update").addEventListener("click", function(){
+      if(busy) return;
+      busy=true; $("btn-update").disabled=true; say("Проверка…");
+      getVersion(location.pathname+"?t="+Date.now(), "no-store").then(function(latest){
+        if(latest<=APP_VERSION){ say("Имате последната версия."); return; }
+        say("Има нова версия "+latest+". Обновяване…");
+        return getVersion(page, "reload").then(function(cached){
+          store.draft=doc; store.offer=offer; persist();
+          try { sessionStorage.setItem(FLAG, latest); } catch(e){}
+          if(cached===latest) location.reload();
+          else location.replace(location.pathname+"?v="+latest);
+        });
+      }).catch(function(e){
+        console.error(e); say("Проверката не успя. Проверете интернета и опитайте пак.");
+      }).then(function(){ busy=false; $("btn-update").disabled=false; });
+    });
+    var target=null;
+    try { target=sessionStorage.getItem(FLAG); sessionStorage.removeItem(FLAG); } catch(e){}
+    if(target){
+      show("settings");
+      say(APP_VERSION>=target ? "Приложението е обновено." : "Новата версия още не е заредена. Опитайте пак след няколко минути.");
+    }
+  })();
 
   $("top-logo").src = BUILTIN_LOGO;
   $("copies").value = store.settings.copies||"1";
